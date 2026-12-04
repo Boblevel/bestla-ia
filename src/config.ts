@@ -27,8 +27,9 @@ const schema = z.object({
   MAX_MEDIA_MB: z.coerce.number().int().min(1).max(100).default(20),
   MAX_APK_MB: z.coerce.number().int().min(1).max(200).default(100),
   MEDIA_ARCHIVE_ENABLED: booleanFromEnv.default(true),
-  MEDIA_ARCHIVE_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(90),
-  MEDIA_ARCHIVE_BACKFILL_DAYS: z.coerce.number().int().min(0).max(90).default(30),
+  MEDIA_ARCHIVE_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(15),
+  MEDIA_ARCHIVE_BACKFILL_DAYS: z.coerce.number().int().min(0).max(90).default(15),
+  MEDIA_ARCHIVE_MAX_MB: z.coerce.number().int().min(1).default(2048),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   TIMEZONE: z.string().default('Africa/Ouagadougou'),
   API_ENABLED: booleanFromEnv.default(false),
@@ -182,7 +183,7 @@ export interface AppConfig {
   warnLimit: number
   maxMediaBytes: number
   maxApkBytes: number
-  mediaArchive: { enabled: boolean; retentionDays: number; backfillDays: number }
+  mediaArchive: { enabled: boolean; retentionDays: number; backfillDays: number; maxBytes?: number }
   logLevel: string
   timezone: string
   api: { enabled: boolean; host: string; port: number; key: string; rateLimitPerMinute: number }
@@ -238,8 +239,9 @@ export const config: AppConfig = {
   maxApkBytes: env.MAX_APK_MB * 1024 * 1024,
   mediaArchive: {
     enabled: env.MEDIA_ARCHIVE_ENABLED,
-    retentionDays: env.MEDIA_ARCHIVE_RETENTION_DAYS,
-    backfillDays: env.MEDIA_ARCHIVE_BACKFILL_DAYS,
+    retentionDays: Math.min(15, env.MEDIA_ARCHIVE_RETENTION_DAYS),
+    backfillDays: Math.min(15, env.MEDIA_ARCHIVE_RETENTION_DAYS, env.MEDIA_ARCHIVE_BACKFILL_DAYS),
+    maxBytes: Math.min(2048, env.MEDIA_ARCHIVE_MAX_MB) * 1024 * 1024,
   },
   logLevel: env.LOG_LEVEL,
   timezone: env.TIMEZONE,

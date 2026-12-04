@@ -3,6 +3,7 @@ import { config } from './config.js'
 import { startApi } from './core/api.js'
 import { JsonDatabase } from './core/database.js'
 import { logger } from './core/logger.js'
+import { maintainArchiveStorage } from './core/archive-storage.js'
 import { CommandRegistry } from './core/registry.js'
 import { MessageRouter } from './core/router.js'
 import { SchedulerService } from './core/scheduler.js'
@@ -29,6 +30,16 @@ async function main(): Promise<void> {
     (sessionName) => db.getSessionAutomation(sessionName).messageHistoryEnabled,
   )
 
+  const maintainArchives = async (): Promise<void> => {
+    try {
+      const removed = await maintainArchiveStorage(config)
+      const count = [...removed.values()].reduce((total, value) => total + value, 0)
+      if (count > 0) logger.info({ removed: count }, 'Nettoyage des archives médias')
+    } catch (error) {
+      logger.warn({ err: error }, 'Nettoyage des archives médias impossible')
+    }
+  }
+  await maintainArchives()
   await sessions.start()
   const scheduler = new SchedulerService(config, db, sessions)
   scheduler.start()
@@ -38,11 +49,20 @@ async function main(): Promise<void> {
     `${config.botName} est démarré`,
   )
 
+  let archiveMaintenanceRunning = false
+  const archiveTimer = setInterval(() => {
+    if (archiveMaintenanceRunning) return
+    archiveMaintenanceRunning = true
+    void maintainArchives().finally(() => { archiveMaintenanceRunning = false })
+  }, 60 * 60_000)
+  archiveTimer.unref()
+
   let shuttingDown = false
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return
     shuttingDown = true
     logger.info({ signal }, 'Arrêt propre du bot')
+    clearInterval(archiveTimer)
     scheduler.stop()
     await closeServer(apiServer)
     await sessions.stop()
